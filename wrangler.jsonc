@@ -1,0 +1,19 @@
+{
+  // Playa Weather: a community extension for mcp.mars.college.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "playa-weather",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "observability": { "enabled": true },
+  "vars": {
+    // Mars signs a caller token for every tool call; these must match what was submitted to Mars.
+    "MARS_ISSUER": "https://mcp.mars.college",
+    "EXTENSION_SLUG": "playa-weather",
+    // Leave empty to accept this Worker's own URL + /mcp (works on workers.dev and any custom domain).
+    "EXTENSION_URL": "",
+    "PLACE_NAME": "Bombay Beach, CA (Mars College campus area)",
+    "LATITUDE": "33.3506",
+    "LONGITUDE": "-115.7297",
+    "TIME_ZONE": "America/Los_Angeles"
+  }
+}
