@@ -56,6 +56,26 @@ const upstream = {
         hourly: { time, precipitation: time.map(t => (t > now - 3 * 3600 && t <= now ? 0.1 : t === now - 47 * 3600 ? 0.2 : 0)) },
       });
     }
+    if (url.startsWith('https://earthquake.usgs.gov/fdsnws/event/1/query?')) {
+      const params = new URL(url).searchParams;
+      expect(params.get('maxradiuskm')).toBe('100');
+      expect(params.get('eventtype')).toBe('earthquake');
+      const ago = (h: number) => Date.now() - h * hour;
+      const quake = (mag: number | null, hoursAgo: number, lat: number, lon: number, extra: object = {}) => ({
+        id: `q${hoursAgo}`, geometry: { coordinates: [lon, lat, 7.24] },
+        properties: { mag, magType: 'ml', place: 'near Bombay Beach, CA', time: ago(hoursAgo), url: `https://earthquake.usgs.gov/earthquakes/eventpage/q${hoursAgo}`,
+          felt: null, status: 'automatic', type: 'earthquake', ...extra },
+      });
+      return ok({ features: [
+        quake(1.24, 1, 33.48, -115.85),                                                     // ~18 km NW, newest
+        quake(1.0, 3, 33.36, -115.70),                                                      // ~3 km, exactly at the default floor
+        quake(1.5, 20, 33.35, -115.73, { type: 'quarry blast' }),                           // not an earthquake
+        quake(null, 22, 33.35, -115.73),                                                    // no magnitude yet
+        quake(2.5, 24, 33.538, -116.7115, { place: '4 km WSW of Anza, CA' }),               // ~93 km WNW
+        quake(3.36, 48, 33.29, -115.66, { felt: 14, status: 'reviewed', place: '6 km SE of Bombay Beach, CA' }), // ~9 km SE
+        quake(2.0, 240, 33.33, -115.75, { status: 'reviewed' }),                            // 10 days ago
+      ] });
+    }
     throw new Error(`unexpected fetch ${url}`);
   },
 };
@@ -108,7 +128,7 @@ describe('MCP handshake and discovery (what Mars checks)', () => {
     const { body } = await rpc('tools/list');
     const page = ListToolsResultSchema.parse(body.result);
     expect(page.nextCursor).toBeUndefined();
-    expect(page.tools.map(tool => tool.name)).toEqual(['forecast', 'alerts', 'conditions', 'sky']);
+    expect(page.tools.map(tool => tool.name)).toEqual(['forecast', 'alerts', 'conditions', 'sky', 'quakes']);
     expect(page.tools.length).toBeLessThanOrEqual(20);
     for (const tool of page.tools) expect(tool.name).toMatch(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,35}$/);
     expect(new TextEncoder().encode(JSON.stringify(page.tools)).length).toBeLessThan(24 * 1024);
@@ -184,6 +204,41 @@ describe('tool calls', () => {
     const extra = await call('sky', { place: 'Mars' });
     expect(extra.isError).toBe(true);
     expect((extra.content[0] as { text: string }).text).toContain('Unknown argument "place"');
+  });
+
+  it('quakes defaults to 7 days, 50 km, magnitude 1, and skips non-earthquakes and missing magnitudes', async () => {
+    const result = await call('quakes');
+    const data = result.structuredContent as any;
+    expect(data.count).toBe(3);
+    expect(data.strongest[0]).toMatchObject({ magnitude: 3.4, distanceKm: 9, feltReports: 14, preliminary: false });
+    expect(data.mostRecent.map((q: any) => q.magnitude)).toEqual([1.2, 1, 3.4]);
+    const text = (result.content[0] as { text: string }).text;
+    expect(text).toContain('3 earthquakes within 50 km of Bombay Beach');
+    expect(text).toMatch(/Strongest: M3\.4 .*, 9 km SE of camp \(6 km SE of Bombay Beach, CA\), 7\.2 km deep, 14 felt reports\./);
+    expect(text).toMatch(/Most recent:\n- M1\.2 .*18 km NW of camp.*preliminary/);
+  });
+
+  it('quakes filters by radius, days and magnitude from one cached upstream request', async () => {
+    expect((await call('quakes', { radius_km: 100 })).structuredContent).toMatchObject({ count: 4 });
+    expect((await call('quakes', { days: 30 })).structuredContent).toMatchObject({ count: 4 });
+    expect((await call('quakes', { min_magnitude: 2, radius_km: 100 })).structuredContent).toMatchObject({ count: 2 });
+    expect((await call('quakes', { min_magnitude: 1.5 })).structuredContent).toMatchObject({ count: 1 });
+    const none = await call('quakes', { min_magnitude: 9 });
+    expect((none.content[0] as { text: string }).text).toMatch(/^No earthquakes within 50 km/);
+    const usgsCalls = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(([url]) => String(url).includes('earthquake.usgs.gov'));
+    expect(usgsCalls).toHaveLength(1);
+  });
+
+  it('quakes rejects out-of-range arguments as tool errors', async () => {
+    for (const [args, message] of [
+      [{ radius_km: 500 }, 'radius_km must be between 5 and 100.'],
+      [{ min_magnitude: 'big' }, 'min_magnitude must be a number.'],
+      [{ days: 2.5 }, 'days must be a whole number.'],
+    ] as const) {
+      const result = await call('quakes', args);
+      expect(result.isError).toBe(true);
+      expect((result.content[0] as { text: string }).text).toBe(message);
+    }
   });
 
   it('unknown tools are a JSON-RPC error', async () => {

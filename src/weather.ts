@@ -5,8 +5,8 @@ export class UpstreamError extends Error {}
 const USER_AGENT = 'playa-weather-mcp/0.1 (community extension for mcp.mars.college)';
 /** Mars allows 8 s for initialize + list + call together, so each upstream fetch gets 3 s. */
 const UPSTREAM_TIMEOUT_MS = 3000;
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
+export const MINUTE = 60_000;
+export const HOUR = 60 * MINUTE;
 
 interface Entry { at: number; value: unknown }
 const cache = new Map<string, Entry>();
@@ -41,7 +41,7 @@ async function fetchJson(url: string, headers: Record<string, string>): Promise<
 }
 
 /** Fetch JSON with a per-isolate cache; serve a stale copy (flagged) if the upstream fails. */
-async function cachedJson<T>(url: string, ttlMs: number, staleMs: number, headers: Record<string, string> = {}): Promise<Fetched<T>> {
+export async function cachedJson<T>(url: string, ttlMs: number, staleMs: number, headers: Record<string, string> = {}): Promise<Fetched<T>> {
   const started = Date.now();
   const hit = cache.get(url);
   if (hit && started - hit.at < ttlMs) return { value: hit.value as T, fetchedAt: new Date(hit.at), stale: false };

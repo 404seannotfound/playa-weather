@@ -1,4 +1,5 @@
 import type { Place } from './env';
+import { quakes, type Quake } from './quakes';
 import { moonPhasesBetween, moonState, sunTimes } from './sky';
 import { compass, localClock, localDate, localDay, localStamp } from './time';
 import { alerts, conditions, forecast, UpstreamError } from './weather';
@@ -7,7 +8,7 @@ import { alerts, conditions, forecast, UpstreamError } from './weather';
 // so everything in these definitions stays static. Live data goes only in results.
 
 interface Property {
-  type: 'boolean' | 'integer' | 'string';
+  type: 'boolean' | 'integer' | 'number' | 'string';
   description: string;
   minimum?: number;
   maximum?: number;
@@ -149,6 +150,39 @@ const TOOLS: (ToolDefinition & { run: Handler })[] = [
       };
     },
   },
+  {
+    name: 'quakes',
+    title: 'Recent earthquakes',
+    description:
+      'Recent earthquakes near the Mars College campus at Bombay Beach, at the southern end of the San Andreas Fault, from the U.S. Geological Survey: ' +
+      'how many, the strongest and the most recent, each with magnitude, time, depth, felt reports and distance and direction from camp. ' +
+      'Defaults to the last 7 days, within 50 km, magnitude 1 and up. The newest events are preliminary and may be revised. Read-only.',
+    inputSchema: schema({
+      days: { type: 'integer', minimum: 1, maximum: 30, description: 'How many days back to look. Default 7.' },
+      radius_km: { type: 'integer', minimum: 5, maximum: 100, description: 'How far from camp, in kilometres. Default 50.' },
+      min_magnitude: { type: 'number', minimum: 1, maximum: 9, description: 'Smallest magnitude to include. Default 1.' },
+    }),
+    annotations: annotations('Recent earthquakes', true),
+    async run(args, place) {
+      const days = (args.days as number | undefined) ?? 7;
+      const radius = (args.radius_km as number | undefined) ?? 50;
+      const minMagnitude = (args.min_magnitude as number | undefined) ?? 1;
+      const report = await quakes(place, days, radius, minMagnitude);
+      const describe = (quake: Quake) =>
+        `M${quake.magnitude.toFixed(1)} ${localStamp(new Date(quake.at), place.timeZone)}, ` +
+        `${quake.distanceKm} km ${compass(quake.bearingFromCamp)} of camp` +
+        (quake.place ? ` (${quake.place})` : '') + `, ${quake.depthKm} km deep` +
+        (quake.feltReports ? `, ${quake.feltReports} felt report${quake.feltReports === 1 ? '' : 's'}` : '') +
+        (quake.preliminary ? ', preliminary' : '');
+      const scope = `within ${radius} km of ${place.name} in the last ${days} day${days === 1 ? '' : 's'}, magnitude ${minMagnitude.toFixed(1)} and up`;
+      const text = report.count === 0
+        ? `No earthquakes ${scope} (${report.source}).`
+        : `${report.count} earthquake${report.count === 1 ? '' : 's'} ${scope} (${report.source}).\n` +
+          `Strongest: ${describe(report.strongest[0]!)}.\n` +
+          `Most recent:\n${report.mostRecent.map(quake => `- ${describe(quake)}`).join('\n')}`;
+      return { text: text + staleNote(report.stale, report.fetchedAt, place), data: { place, ...report } };
+    },
+  },
 ];
 
 export const toolDefinitions: ToolDefinition[] = TOOLS.map(({ run: _run, ...definition }) => definition);
@@ -162,8 +196,9 @@ function validate(definition: ToolDefinition, args: unknown): Record<string, unk
     if (!property) throw new ToolInputError(`Unknown argument "${key}". Allowed: ${Object.keys(properties).join(', ') || 'none'}.`);
     if (value === undefined || value === null) continue;
     if (property.type === 'boolean' && typeof value !== 'boolean') throw new ToolInputError(`${key} must be true or false.`);
-    if (property.type === 'integer') {
-      if (!Number.isInteger(value)) throw new ToolInputError(`${key} must be a whole number.`);
+    if (property.type === 'integer' || property.type === 'number') {
+      if (property.type === 'integer' && !Number.isInteger(value)) throw new ToolInputError(`${key} must be a whole number.`);
+      if (typeof value !== 'number' || !Number.isFinite(value)) throw new ToolInputError(`${key} must be a number.`);
       if ((property.minimum !== undefined && (value as number) < property.minimum) || (property.maximum !== undefined && (value as number) > property.maximum)) {
         throw new ToolInputError(`${key} must be between ${property.minimum} and ${property.maximum}.`);
       }

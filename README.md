@@ -2,7 +2,7 @@
 
 Weather for the Mars College campus near Bombay Beach, California, as a **community extension for
 [mars-mcp](https://github.com/mars-college/mars-mcp)**. Once Mars approves it, every Martian's agent gets
-`ext_playa-weather__forecast`, `__alerts`, `__conditions` and `__sky`.
+`ext_playa-weather__forecast`, `__alerts`, `__conditions`, `__sky` and `__quakes`.
 
 It is a stateless MCP server (Streamable HTTP, plain JSON responses) on Cloudflare Workers.
 
@@ -12,6 +12,7 @@ It is a stateless MCP server (Streamable HTTP, plain JSON responses) on Cloudfla
 | `alerts` | Active watches, warnings and advisories (flash flood, wind, dust, freeze…) with what to do | National Weather Service |
 | `conditions` | Temperature, feels-like, humidity, wind and gusts, sky, and estimated rain over the last 24/48/72 h (is the lake bed muddy?) | Open-Meteo model estimate, not an on-site gauge |
 | `sky` | Sunrise, sunset, solar noon, daylight, moon phase, next new/quarter/full moons (moon raves); optional `date` | Computed locally, no network |
+| `quakes` | Earthquakes near camp, which sits at the southern end of the San Andreas Fault: how many, the strongest and the most recent, with magnitude, time, depth, felt reports, and distance and direction from camp. `days` (1–30, default 7), `radius_km` (5–100, default 50), `min_magnitude` (default 1) | U.S. Geological Survey; one cached 100 km / 30-day window, filtered on the Worker |
 
 ## How Mars calls it
 
@@ -41,7 +42,7 @@ Keep those static in `src/tools.ts` and put live data only in results.
 
 ```sh
 npm install
-npm test            # 36 unit tests: astronomy vs USNO, token rules, MCP shape vs the MCP SDK schemas Mars uses
+npm test            # 42 unit tests: astronomy vs USNO, token rules, quake filtering, MCP shape vs the MCP SDK schemas Mars uses
 npm run typecheck
 npm run dev         # local Workers runtime at http://localhost:8787/mcp
 ```
@@ -66,4 +67,4 @@ Then sign in to Mars MCP with Discord and call `extension_submit`:
 
 Check `/extensions` or `extensions_list` for the review result.
 
-Data: National Weather Service (public domain); Open-Meteo (CC BY 4.0, credited in every `conditions` result).
+Data: National Weather Service and U.S. Geological Survey (public domain); Open-Meteo (CC BY 4.0, credited in every `conditions` result).
