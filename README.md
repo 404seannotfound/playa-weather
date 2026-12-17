@@ -68,3 +68,7 @@ Then sign in to Mars MCP with Discord and call `extension_submit`:
 Check `/extensions` or `extensions_list` for the review result.
 
 Data: National Weather Service and U.S. Geological Survey (public domain); Open-Meteo (CC BY 4.0, credited in every `conditions` result).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Playa weather for Mars College: a community extension for mars-mcp, on Cloudflare Workers.",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
